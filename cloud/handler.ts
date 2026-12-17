@@ -53,7 +53,7 @@ export async function handler(event:APIGatewayProxyEvent):Promise<APIGatewayProx
       const body=parse(event),alias=String(body.alias??'').trim().replace(/\s+/g,' '),kind=String(body.vehicleType??'');
       if(!/^[\p{L}\p{N} ._-]{2,24}$/u.test(alias)||!['car','truck','bus','motorcycle','unknown'].includes(kind))return result(400,{message:'Invalid vehicle profile'});
       const prior=await getSession(id);
-      await db.send(new PutCommand({TableName:sessions,Item:{pk:id,alias,vehicleType:kind,telemetry:prior?.telemetry,cell:prior?.cell,expiresAt:sec(now+3600000),lastSosAt:prior?.lastSosAt}}));
+      await db.send(new PutCommand({TableName:sessions,Item:{pk:id,alias,vehicleType:kind,expiresAt:sec(now+3600000),lastSosAt:prior?.lastSosAt}}));
       return result(200,{clientId:id});
     }
     if(method==='DELETE'&&path==='/sessions'){
