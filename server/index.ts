@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
-import { nearby, validateTelemetry, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
+import { hasRecentSharedLocation, nearby, validateTelemetry, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
 
 type Client = { ws:WebSocket; id:string; alias:string; vehicleType:VehicleType; last?:Telemetry; lastSosAt:number; keys:Map<string,string> };
 type Network = { clients:Map<string,Client>; recent:Map<string,Vehicle>; sos:Map<string,Sos>; declined:Map<string,Set<string>> };
@@ -11,7 +11,7 @@ const network:Network={clients:new Map(),recent:new Map(),sos:new Map(),declined
 const send=(ws:WebSocket,value:unknown)=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(value));};
 const fail=(ws:WebSocket,message:string)=>send(ws,{type:'error',message});
 function vehicle(c:Client,now:number):Vehicle|null {
-  if(!c.last||!c.last.sharingEnabled||now-c.last.sampledAtMs>15000)return null;
+  if(!c.last||!hasRecentSharedLocation(c.last,now))return null;
   return {...c.last,id:c.id,alias:c.alias,vehicleType:c.vehicleType,connected:c.ws.readyState===WebSocket.OPEN&&now-c.last.sampledAtMs<=5000};
 }
 function publish() {

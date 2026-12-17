@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bearingDeg, distanceM, nearby, validateTelemetry, type Vehicle } from '../shared/core.ts';
+import { bearingDeg, distanceM, hasRecentSharedLocation, nearby, validateTelemetry, type Vehicle } from '../shared/core.ts';
 
 const now=Date.now();
 const car:Vehicle={schemaVersion:1,sessionId:'car',seq:1,sampledAtMs:now,receivedAtMs:now,latitude:28.61305,longitude:77.209,speedMps:21,headingDeg:0,accuracyM:8,vehicleType:'car',sharingEnabled:true,source:'live',id:'car',alias:'CAR 01',connected:true};
@@ -20,6 +20,12 @@ test('closing advisory requires fresh, accurate, same-direction telemetry',()=>{
 test('nearby inclusion extends to 2 km and stops beyond it',()=>{
   assert.ok(nearby(car,{...truck,latitude:28.6292},now));
   assert.equal(nearby(car,{...truck,latitude:28.635},now),null);
+});
+test('brief GPS gaps retain a stale position but expired or paused locations disappear',()=>{
+  assert.equal(hasRecentSharedLocation(car,now+29000),true);
+  assert.equal(nearby({...car,sampledAtMs:now-29000},truck,now)?.confidence,'stale');
+  assert.equal(hasRecentSharedLocation(car,now+31000),false);
+  assert.equal(hasRecentSharedLocation({...car,sharingEnabled:false},now),false);
 });
 test('telemetry rejects duplicate, old, future and invalid samples',()=>{
   assert.equal(validateTelemetry(car,undefined,now),null);

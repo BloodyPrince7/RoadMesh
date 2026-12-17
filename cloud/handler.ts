@@ -2,7 +2,7 @@ import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
-import { distanceM, nearby, validateTelemetry, NEARBY_RADIUS_M, type Snapshot, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
+import { distanceM, hasRecentSharedLocation, nearby, validateTelemetry, NEARBY_RADIUS_M, type Snapshot, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
 
 const db=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
 const sessions=process.env.SESSIONS_TABLE!,sosTable=process.env.SOS_TABLE!;
@@ -14,7 +14,7 @@ type Session={pk:string;alias:string;vehicleType:VehicleType;telemetry?:Telemetr
 type SosItem=Sos&{latitude:number;longitude:number;expiresAt:number;declinedBy?:Set<string>};
 const CELL_SCALE=40;
 const cell=(lat:number,lon:number)=>`${Math.floor(lat*CELL_SCALE)}:${Math.floor(lon*CELL_SCALE)}`;
-const asVehicle=(id:string,s:Session,now:number):Vehicle|null=>s.telemetry?.sharingEnabled&&now-s.telemetry.sampledAtMs<=15000?{...s.telemetry,id,alias:s.alias,vehicleType:s.vehicleType,connected:now-s.telemetry.sampledAtMs<=5000}:null;
+const asVehicle=(id:string,s:Session,now:number):Vehicle|null=>hasRecentSharedLocation(s.telemetry,now)?{...s.telemetry!,id,alias:s.alias,vehicleType:s.vehicleType,connected:now-s.telemetry!.sampledAtMs<=5000}:null;
 async function getSession(id:string):Promise<Session|undefined>{return (await db.send(new GetCommand({TableName:sessions,Key:{pk:id}}))).Item as Session|undefined;}
 async function getSos(id:string):Promise<SosItem|undefined>{return (await db.send(new GetCommand({TableName:sosTable,Key:{id}}))).Item as SosItem|undefined;}
 async function queryNearby(self:Vehicle,now:number):Promise<Vehicle[]>{

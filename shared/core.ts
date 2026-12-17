@@ -1,6 +1,7 @@
 export type VehicleType = 'car' | 'truck' | 'bus' | 'motorcycle' | 'unknown';
 export type Mode = 'live';
 export const NEARBY_RADIUS_M = 2000;
+export const LOCATION_DISPLAY_WINDOW_MS = 30000;
 export type SosCategory = 'breakdown' | 'flat tyre' | 'fuel shortage' | 'accident' | 'medical concern' | 'other';
 export type SosStatus = 'OPEN' | 'ACCEPTED' | 'RESOLVED' | 'CANCELLED' | 'EXPIRED';
 export interface Telemetry {
@@ -38,12 +39,15 @@ export function validateTelemetry(t: Telemetry, previous: Telemetry | undefined,
   if (!['car','truck','bus','motorcycle','unknown'].includes(t.vehicleType)) return 'Invalid vehicle type';
   return null;
 }
+export function hasRecentSharedLocation(t: Telemetry | undefined, now: number): boolean {
+  return !!t?.sharingEnabled && now-t.sampledAtMs<=LOCATION_DISPLAY_WINDOW_MS;
+}
 export function nearby(self: Vehicle, other: Vehicle, now: number): NearbyVehicle | null {
   if (self.id===other.id || !other.sharingEnabled) return null;
   const d = distanceM(self,other); if (d>NEARBY_RADIUS_M) return null;
   const age = Math.max(0,now-other.sampledAtMs);
   const good = age<=5000 && now-self.sampledAtMs<=5000 && other.accuracyM<=20 && self.accuracyM<=20 && other.connected;
-  const confidence = age>5000 || !other.connected ? 'stale' : good ? 'good' : 'limited';
+  const confidence = age>5000 || now-self.sampledAtMs>5000 || !other.connected ? 'stale' : good ? 'good' : 'limited';
   const bearing = bearingDeg(self,other);
   let closingSeconds: number|null = null;
   if (good && self.speedMps!==null && other.speedMps!==null && self.headingDeg!==null && other.headingDeg!==null && angleDiff(self.headingDeg,other.headingDeg)<25 && angleDiff(self.headingDeg,bearing)<30) {
