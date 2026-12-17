@@ -11,7 +11,7 @@ npm install
 npm dev
 ```
 
-Open `http://localhost:5173` and select **Show nearby vehicles**. A pseudonymous vehicle name and car type are prefilled; you can change them. The browser asks for location permission. Participating RoadMesh users within 500 m appear automatically, with no room code or scenario controls. Users who have not started sharing do not appear.
+Open `http://localhost:5173` and select **Show nearby vehicles**. A pseudonymous vehicle name and car type are prefilled; you can change them. The browser asks for location permission. Participating RoadMesh users within 2 km appear automatically, with no room code or scenario controls. Users who have not started sharing do not appear.
 
 For a built version served by the local WebSocket server:
 

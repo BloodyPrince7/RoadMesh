@@ -7,7 +7,7 @@ The deployed stack is `RoadMeshStack` in `ap-south-1`. The public site is [https
 - CloudFront serves the React app from a private S3 bucket over HTTPS.
 - A Cognito Identity Pool issues guest identities and temporary IAM credentials without a login screen. Its guest role can invoke only this API's `prod` stage.
 - API Gateway verifies signed requests and passes the Cognito identity to Lambda. Lambda derives the actor from that identity rather than a request field.
-- DynamoDB stores current session telemetry and short-lived SOS records. A cell index narrows nearby lookup before the server applies the 500 m Haversine filter. DynamoDB TTL is asynchronous, so the API also checks timestamps explicitly.
+- DynamoDB stores current session telemetry and short-lived SOS records. A cell index narrows nearby lookup before the server applies the 2 km Haversine filter. DynamoDB TTL is asynchronous, so the API also checks timestamps explicitly.
 - The frontend polls snapshots every two seconds. No precise GPS coordinates are written to application logs. Other users' map coordinates are rounded before delivery.
 
 Guest identity proves that a browser obtained scoped AWS credentials; it does not verify a person, vehicle, or GPS sensor. A hostile client can report false coordinates. Keep the app labeled as experimental awareness and avoid claims of road clearance or collision prevention.

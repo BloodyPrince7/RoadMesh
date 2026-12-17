@@ -2,7 +2,7 @@ import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
-import { distanceM, nearby, validateTelemetry, type Snapshot, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
+import { distanceM, nearby, validateTelemetry, NEARBY_RADIUS_M, type Snapshot, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
 
 const db=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
 const sessions=process.env.SESSIONS_TABLE!,sosTable=process.env.SOS_TABLE!;
@@ -12,14 +12,16 @@ const parse=(event:APIGatewayProxyEvent):Record<string,unknown>=>{try{return JSO
 const sec=(ms:number)=>Math.floor(ms/1000);
 type Session={pk:string;alias:string;vehicleType:VehicleType;telemetry?:Telemetry;cell?:string;expiresAt:number;lastSosAt?:number};
 type SosItem=Sos&{latitude:number;longitude:number;expiresAt:number;declinedBy?:Set<string>};
-const cell=(lat:number,lon:number)=>`${Math.floor(lat*100)}:${Math.floor(lon*100)}`;
+const CELL_SCALE=40;
+const cell=(lat:number,lon:number)=>`${Math.floor(lat*CELL_SCALE)}:${Math.floor(lon*CELL_SCALE)}`;
 const asVehicle=(id:string,s:Session,now:number):Vehicle|null=>s.telemetry?.sharingEnabled&&now-s.telemetry.sampledAtMs<=15000?{...s.telemetry,id,alias:s.alias,vehicleType:s.vehicleType,connected:now-s.telemetry.sampledAtMs<=5000}:null;
 async function getSession(id:string):Promise<Session|undefined>{return (await db.send(new GetCommand({TableName:sessions,Key:{pk:id}}))).Item as Session|undefined;}
 async function getSos(id:string):Promise<SosItem|undefined>{return (await db.send(new GetCommand({TableName:sosTable,Key:{id}}))).Item as SosItem|undefined;}
 async function queryNearby(self:Vehicle,now:number):Promise<Vehicle[]>{
-  const latBase=Math.floor(self.latitude*100),lonBase=Math.floor(self.longitude*100);
-  const lonCells=Math.min(3,Math.max(1,Math.ceil(500/(111195*Math.max(.1,Math.cos(self.latitude*Math.PI/180))*.01))));
-  const cells:string[]=[];for(let a=-1;a<=1;a++)for(let b=-lonCells;b<=lonCells;b++)cells.push(`${latBase+a}:${lonBase+b}`);
+  const latBase=Math.floor(self.latitude*CELL_SCALE),lonBase=Math.floor(self.longitude*CELL_SCALE);
+  const latCells=Math.ceil(NEARBY_RADIUS_M*CELL_SCALE/111195);
+  const lonCells=Math.min(10,Math.ceil(NEARBY_RADIUS_M*CELL_SCALE/(111195*Math.max(.1,Math.cos(self.latitude*Math.PI/180)))));
+  const cells:string[]=[];for(let a=-latCells;a<=latCells;a++)for(let b=-lonCells;b<=lonCells;b++)cells.push(`${latBase+a}:${lonBase+b}`);
   const pages=await Promise.all(cells.map(c=>db.send(new QueryCommand({TableName:sessions,IndexName:'byCell',KeyConditionExpression:'cell = :cell',ExpressionAttributeValues:{':cell':c},Limit:100}))));
   return pages.flatMap(p=>(p.Items??[]) as Session[]).flatMap(s=>{const v=asVehicle(s.pk,s,now);return v?[v]:[]});
 }
@@ -39,7 +41,7 @@ async function snapshot(id:string,now:number):Promise<Snapshot>{
   }
   const [vehicles,requests]=await Promise.all([queryNearby(self,now),activeSos(now)]);
   const list=vehicles.map(v=>nearby(self,v,now)).filter((v):v is NonNullable<typeof v>=>!!v).sort((a,b)=>a.distanceM-b.distanceM);
-  const relevant=requests.filter(s=>s.requesterId===id||s.responderId===id||(s.status==='OPEN'&&s.requesterId!==id&&!s.declinedBy?.has(id)&&distanceM(self,s)<=500));
+  const relevant=requests.filter(s=>s.requesterId===id||s.responderId===id||(s.status==='OPEN'&&s.requesterId!==id&&!s.declinedBy?.has(id)&&distanceM(self,s)<=NEARBY_RADIUS_M));
   return {type:'snapshot',self,nearby:list,sos:relevant.map(({latitude:_lat,longitude:_lon,expiresAt:_expiry,declinedBy:_declined,...s})=>s),serverTimeMs:now,participants:list.length+1};
 }
 export async function handler(event:APIGatewayProxyEvent):Promise<APIGatewayProxyResult>{
@@ -92,7 +94,7 @@ export async function handler(event:APIGatewayProxyEvent):Promise<APIGatewayProx
       if(action[2]==='respond'){
         if(request.requesterId===id||request.status!=='OPEN'||request.expiresAt<=sec(now))return result(409,{message:'Request unavailable'});
         const session=await getSession(id),self=session&&asVehicle(id,session,now),requester=await getSession(request.requesterId),requesterVehicle=requester&&asVehicle(request.requesterId,requester,now);
-        if(!self||!requesterVehicle||now-self.sampledAtMs>5000||now-requesterVehicle.sampledAtMs>5000||distanceM(self,requesterVehicle)>500)return result(403,{message:'Fresh nearby locations required'});
+        if(!self||!requesterVehicle||now-self.sampledAtMs>5000||now-requesterVehicle.sampledAtMs>5000||distanceM(self,requesterVehicle)>NEARBY_RADIUS_M)return result(403,{message:'Fresh nearby locations required'});
         if(parse(event).accept===true){
           try{await db.send(new UpdateCommand({TableName:sosTable,Key:{id:request.id},UpdateExpression:'SET #status = :accepted, responderId = :id, responderAlias = :alias',ConditionExpression:'#status = :open AND expiresAt > :now',ExpressionAttributeNames:{'#status':'status'},ExpressionAttributeValues:{':accepted':'ACCEPTED',':open':'OPEN',':id':id,':alias':self.alias,':now':sec(now)}}));}
           catch(e){if((e as Error).name==='ConditionalCheckFailedException')return result(409,{message:'Another responder accepted first'});throw e;}

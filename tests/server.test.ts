@@ -34,12 +34,15 @@ test('live clients automatically see nearby users and SOS stays within radius',a
     assert.match(await page.text(),/RoadMesh/);
     assert.equal(latest(car.messages).nearby.length,0); // no synthetic vehicles
     const truck=await connect('Truck Two',28.61415);
-    const far=await connect('Far Away',28.63);
-    await until(()=>latest(car.messages).nearby.length===1);
+    const edge=await connect('Edge Car',28.6292);
+    const far=await connect('Far Away',28.66);
+    await until(()=>latest(car.messages).nearby.length===2);
     assert.equal(latest(car.messages).nearby[0].alias,'Truck Two');
+    assert.ok(latest(car.messages).nearby.some(v=>v.alias==='Edge Car'));
     assert.equal(latest(far.messages).nearby.length,0);
     car.ws.send(JSON.stringify({type:'sos',category:'breakdown',key:'request-1'}));
     await until(()=>latest(truck.messages).sos.some(s=>s.status==='OPEN'));
+    await until(()=>latest(edge.messages).sos.some(s=>s.status==='OPEN'));
     assert.equal(latest(far.messages).sos.length,0);
     const id=latest(truck.messages).sos[0].id;
     truck.ws.send(JSON.stringify({type:'respond',id,accept:true}));

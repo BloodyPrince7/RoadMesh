@@ -17,6 +17,10 @@ test('closing advisory requires fresh, accurate, same-direction telemetry',()=>{
   assert.equal(nearby(car,{...truck,sampledAtMs:now-6000},now)?.closingSeconds,null);
   assert.equal(nearby(car,{...truck,headingDeg:180},now)?.closingSeconds,null);
 });
+test('nearby inclusion extends to 2 km and stops beyond it',()=>{
+  assert.ok(nearby(car,{...truck,latitude:28.6292},now));
+  assert.equal(nearby(car,{...truck,latitude:28.635},now),null);
+});
 test('telemetry rejects duplicate, old, future and invalid samples',()=>{
   assert.equal(validateTelemetry(car,undefined,now),null);
   assert.match(validateTelemetry(car,car,now)??'',/Duplicate/);
