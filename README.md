@@ -2,6 +2,8 @@
 
 RoadMesh is a location-sharing web app for participating vehicles. It shows current, approximate positions on an interactive street map with top-view vehicle markers and lets nearby drivers exchange assistance requests. It cannot detect unconnected vehicles or establish that a road is clear.
 
+The hosted app also lets users enter a start and destination. Amazon Location Service calculates a drivable route; while it is selected, the map and vehicle list show participating vehicles near that route within the existing 2 km nearby range. GPS position and heading only estimate route proximity; RoadMesh does not know another driver's destination.
+
 ## Run locally
 
 Requires Node.js 20 or newer.
@@ -25,6 +27,8 @@ Open `http://localhost:8787`. Use `PORT` to change the server port. Run `npm tes
 ## AWS deployment
 
 The hosted app is available at [RoadMesh on AWS](https://dezcjv88rdd4n.cloudfront.net/). It uses an HTTPS CloudFront site, a Cognito guest identity, an IAM-protected API Gateway endpoint, Lambda, and DynamoDB. There is no room code or login screen. The browser receives temporary, narrowly scoped AWS credentials; the CSV access key is never sent to the browser or copied into this repository.
+
+Route planning uses Amazon Location Service Places V2 geocoding and Routes V2. These calls happen only when a user selects **Show route** and are available in cloud mode. The local WebSocket development mode still supports the live nearby map and SOS flow.
 
 Set an AWS profile or temporary credential environment variables, then run `./scripts/deploy.ps1` in PowerShell to update the Mumbai stack and site. The script builds the cloud Lambda, creates a private asset bucket, applies the CloudFormation stack, builds the frontend with the stack's public endpoint values, uploads it to the private site bucket, and invalidates CloudFront. See [cloud operations](docs/cloud.md) for resource and teardown details.
 

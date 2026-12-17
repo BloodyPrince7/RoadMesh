@@ -15,13 +15,14 @@ class RoadMeshStack extends Stack {
     sessions.addGlobalSecondaryIndex({indexName:'byCell',partitionKey:{name:'cell',type:dynamodb.AttributeType.STRING},projectionType:dynamodb.ProjectionType.ALL});
     const sos=new dynamodb.Table(this,'Sos',{partitionKey:{name:'id',type:dynamodb.AttributeType.STRING},billingMode:dynamodb.BillingMode.PAY_PER_REQUEST,timeToLiveAttribute:'expiresAt',removalPolicy:RemovalPolicy.DESTROY});
     sos.addGlobalSecondaryIndex({indexName:'byStatus',partitionKey:{name:'status',type:dynamodb.AttributeType.STRING},sortKey:{name:'expiresAt',type:dynamodb.AttributeType.NUMBER},projectionType:dynamodb.ProjectionType.ALL});
-    const fn=new lambda.Function(this,'ApiHandler',{code:lambda.Code.fromAsset('cloud/dist'),handler:'index.handler',runtime:lambda.Runtime.NODEJS_22_X,memorySize:256,timeout:Duration.seconds(15),environment:{SESSIONS_TABLE:sessions.tableName,SOS_TABLE:sos.tableName}});
+    const fn=new lambda.Function(this,'ApiHandler',{code:lambda.Code.fromAsset('cloud/dist'),handler:'index.handler',runtime:lambda.Runtime.NODEJS_22_X,memorySize:256,timeout:Duration.seconds(30),environment:{SESSIONS_TABLE:sessions.tableName,SOS_TABLE:sos.tableName}});
     fn.addToRolePolicy(new iam.PolicyStatement({actions:['dynamodb:GetItem','dynamodb:PutItem','dynamodb:UpdateItem','dynamodb:DeleteItem','dynamodb:Query'],resources:[sessions.tableArn,`${sessions.tableArn}/index/byCell`,sos.tableArn,`${sos.tableArn}/index/byStatus`]}));
+    fn.addToRolePolicy(new iam.PolicyStatement({actions:['geo-places:Geocode','geo-routes:CalculateRoutes'],resources:['*']}));
     const api=new apigw.RestApi(this,'Api',{restApiName:'RoadMeshApi',deployOptions:{throttlingRateLimit:10,throttlingBurstLimit:20},defaultCorsPreflightOptions:{allowOrigins:apigw.Cors.ALL_ORIGINS,allowMethods:['GET','POST','PUT','DELETE','OPTIONS'],allowHeaders:['Authorization','Content-Type','X-Amz-Date','X-Amz-Security-Token','X-Amz-Content-Sha256']}});
     const integration=new apigw.LambdaIntegration(fn);
     const route=(resource:apigw.IResource,method:string)=>resource.addMethod(method,integration,{authorizationType:apigw.AuthorizationType.IAM});
     const sessionRoute=api.root.addResource('sessions');route(sessionRoute,'POST');route(sessionRoute,'DELETE');
-    route(api.root.addResource('telemetry'),'PUT');route(api.root.addResource('pause'),'POST');route(api.root.addResource('snapshot'),'GET');
+    route(api.root.addResource('telemetry'),'PUT');route(api.root.addResource('pause'),'POST');route(api.root.addResource('snapshot'),'GET');route(api.root.addResource('route'),'POST');
     const sosRoute=api.root.addResource('sos');route(sosRoute,'POST');const sosId=sosRoute.addResource('{id}');route(sosId.addResource('respond'),'POST');route(sosId.addResource('cancel'),'POST');route(sosId.addResource('resolve'),'POST');
     const pool=new cognito.CfnIdentityPool(this,'GuestIdentityPool',{allowUnauthenticatedIdentities:true,identityPoolName:'RoadMeshGuest'});
     const guest=new iam.Role(this,'GuestApiRole',{assumedBy:new iam.FederatedPrincipal('cognito-identity.amazonaws.com',{'StringEquals':{'cognito-identity.amazonaws.com:aud':pool.ref},'ForAnyValue:StringLike':{'cognito-identity.amazonaws.com:amr':'unauthenticated'}},'sts:AssumeRoleWithWebIdentity')});

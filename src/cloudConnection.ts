@@ -1,6 +1,7 @@
 import { fromCognitoIdentityPool } from '@aws-sdk/credential-provider-cognito-identity';
 import { AwsClient } from 'aws4fetch';
 import type { ServerMessage, Telemetry, VehicleType } from '../shared/core.ts';
+import type { PlannedRoute } from '../shared/route.ts';
 
 const api=import.meta.env.VITE_AWS_API_URL?.replace(/\/$/,'');
 const region=import.meta.env.VITE_AWS_REGION;
@@ -29,6 +30,9 @@ export class CloudConnection {
     this.onMessage({type:'joined',clientId:result.clientId});
     await this.refresh();
     this.timer=setInterval(()=>void this.refresh(),2000);
+  }
+  async planRoute(start:string,destination:string):Promise<PlannedRoute>{
+    return this.request('/route','POST',{start,destination}) as Promise<PlannedRoute>;
   }
   private async refresh(){
     if(this.closed||this.busy)return;this.busy=true;

@@ -2,9 +2,12 @@ import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
+import { GeoPlacesClient, GeocodeCommand } from '@aws-sdk/client-geo-places';
+import { GeoRoutesClient, CalculateRoutesCommand } from '@aws-sdk/client-geo-routes';
 import { distanceM, hasRecentSharedLocation, nearby, validateTelemetry, NEARBY_RADIUS_M, type Snapshot, type Sos, type SosCategory, type Telemetry, type Vehicle, type VehicleType } from '../shared/core.ts';
 
 const db=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
+const places=new GeoPlacesClient({}),routes=new GeoRoutesClient({});
 const sessions=process.env.SESSIONS_TABLE!,sosTable=process.env.SOS_TABLE!;
 const headers={'access-control-allow-origin':'*','access-control-allow-headers':'Authorization,Content-Type,X-Amz-Date,X-Amz-Security-Token,X-Amz-Content-Sha256','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS','content-type':'application/json'};
 const result=(statusCode:number,data:unknown):APIGatewayProxyResult=>({statusCode,headers,body:JSON.stringify(data)});
@@ -49,6 +52,24 @@ export async function handler(event:APIGatewayProxyEvent):Promise<APIGatewayProx
   if(!id)return result(403,{message:'A guest identity is required'});
   const now=Date.now(),method=event.httpMethod,path=event.path.replace(/\/$/,'');
   try{
+    if(method==='POST'&&path==='/route'){
+      const body=parse(event),startText=String(body.start??'').trim(),destinationText=String(body.destination??'').trim();
+      if(startText.length>100||destinationText.length<2||destinationText.length>100)return result(400,{message:'Enter a valid start and destination'});
+      const session=await getSession(id),self=session&&asVehicle(id,session,now);
+      const geocode=async(query:string)=>{
+        const response=await places.send(new GeocodeCommand({QueryText:query,MaxResults:1,BiasPosition:self?[self.longitude,self.latitude]:undefined}));
+        const item=response.ResultItems?.find(v=>v.Position?.length===2);
+        return item?.Position?{label:item.Title??query,point:item.Position as [number,number]}:null;
+      };
+      const start=startText?await geocode(startText):self?{label:'Current location',point:[self.longitude,self.latitude] as [number,number]}:null;
+      if(!start)return result(400,{message:'Start location unavailable. Enter a starting place.'});
+      const destination=await geocode(destinationText);
+      if(!destination)return result(404,{message:'Destination not found. Try a more specific place.'});
+      const response=await routes.send(new CalculateRoutesCommand({Origin:start.point,Destination:destination.point,TravelMode:'Car',OptimizeRoutingFor:'FastestRoute',LegGeometryFormat:'Simple'}));
+      const route=response.Routes?.[0],points=route?.Legs?.flatMap(leg=>leg.Geometry?.LineString??[])??[];
+      if(points.length<2)return result(404,{message:'No drivable route found between these places.'});
+      return result(200,{start:{label:start.label,point:[start.point[1],start.point[0]]},destination:{label:destination.label,point:[destination.point[1],destination.point[0]]},points:points.map(p=>[p[1],p[0]]),distanceM:route?.Summary?.Distance??0,durationS:route?.Summary?.Duration??0});
+    }
     if(method==='POST'&&path==='/sessions'){
       const body=parse(event),alias=String(body.alias??'').trim().replace(/\s+/g,' '),kind=String(body.vehicleType??'');
       if(!/^[\p{L}\p{N} ._-]{2,24}$/u.test(alias)||!['car','truck','bus','motorcycle','unknown'].includes(kind))return result(400,{message:'Invalid vehicle profile'});

@@ -76,6 +76,26 @@ footer{min-height:62px;background:#071b2c;border-top:1px solid #214050;padding:1
 .control,.secondary{background:#fff;border:1px solid #cbdde2;color:#294c5b;border-radius:8px;padding:11px 13px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .control:hover,.secondary:hover{border-color:#0e9bb6;color:#0e8da6}
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:17px;min-height:600px;flex:1}
+.route-panel{background:#fff;border:1px solid #cbdde2;border-radius:13px;padding:17px 20px;margin-bottom:17px;box-shadow:0 7px 20px #2544520d}
+.route-panel-heading{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.route-symbol{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:#e1f6f6;color:#088fa2}
+.route-panel-heading strong,.route-panel-heading span{display:block}
+.route-panel-heading strong{font:800 14px 'Manrope',sans-serif;color:#153745}
+.route-panel-heading div>span{font-size:10px;color:#8298a3;margin-top:2px}
+.route-fields{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) auto;gap:11px;align-items:end}
+.route-fields label>span{display:block;font-size:9px;font-weight:800;letter-spacing:.13em;color:#6c8792;margin-bottom:6px}
+.route-fields label>div{height:43px;display:flex;align-items:center;gap:9px;background:#f8fbfc;border:1px solid #d1e0e4;border-radius:8px;padding:0 11px;color:#0f91a5}
+.route-fields input{width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:12px;color:#193a4a}
+.route-fields input::placeholder{color:#94a7af}
+.route-between{color:#7fa2ab;margin-bottom:12px}
+.route-submit{height:43px;border:0;border-radius:8px;background:#0b3448;color:white;padding:0 15px;font-size:11px;font-weight:800;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.route-submit:hover{background:#0a7087}
+.route-error{font-size:11px;color:#a33842;margin-top:10px}
+.route-result{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#e8f7f6;border:1px solid #bce5e1;border-radius:8px;padding:10px 12px;margin-top:12px}
+.route-result strong{display:block;font-size:11px;color:#164654}
+.route-result span{display:block;font-size:10px;color:#547f87;margin-top:3px}
+.route-result button{border:0;background:transparent;color:#60868f;display:grid;place-items:center}
+.route-note{font-size:10px;color:#7f959e;margin:11px 0 0;line-height:1.4}
 .map-panel{position:relative;border:1px solid #cbdde2;border-radius:13px;background:#dce8e7;overflow:hidden;min-height:600px;box-shadow:0 10px 28px #25445214}
 .map{position:absolute;inset:0;z-index:1}
 .map-overlay{position:absolute;z-index:500;left:20px;right:20px;display:flex;justify-content:space-between;pointer-events:none}
@@ -183,6 +203,8 @@ footer{min-height:62px;background:#071b2c;border-top:1px solid #214050;padding:1
   .map-panel{min-height:530px}
   .sidebar{min-height:370px}
   .vehicle-list,.help-content{max-height:none}
+  .route-fields{grid-template-columns:1fr 1fr auto}
+  .route-between{display:none}
 }
 @media(max-width:600px){
   .header{height:64px;padding:0 5%}
@@ -201,6 +223,8 @@ footer{min-height:62px;background:#071b2c;border-top:1px solid #214050;padding:1
   .join-top{padding:25px 25px 22px}
   .join-form{padding:24px 25px 27px}
   .workspace{width:100%;padding:17px 4% 25px}
+  .route-fields{grid-template-columns:1fr}
+  .route-submit{justify-content:center}
   .workspace-title{align-items:stretch;flex-direction:column;padding:21px;gap:17px}
   .workspace-title h1{font-size:25px}
   .workspace-title p{font-size:11px}
