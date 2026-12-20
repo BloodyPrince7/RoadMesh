@@ -1,4 +1,6 @@
-# RoadMesh
+# RoadMesh — Connected Vehicle Safety Network
+
+Built by **Team ASTRA240** for **Winter Hacks 2026**. Live app: https://dezcjv88rdd4n.cloudfront.net/
 
 RoadMesh is a location-sharing web app for participating vehicles. It shows current, approximate positions on an interactive street map with top-view vehicle markers and lets nearby drivers exchange assistance requests. It cannot detect unconnected vehicles or establish that a road is clear.
 
@@ -13,7 +15,7 @@ npm install
 npm dev
 ```
 
-Open `http://localhost:5173` and select **Show nearby vehicles**. A pseudonymous vehicle name and car type are prefilled; you can change them. The browser asks for location permission. Participating RoadMesh users within 2 km appear automatically, with no room code or scenario controls. Users who have not started sharing do not appear.
+Open `http://localhost:5173` and select **Open live map**. A pseudonymous vehicle name and car type are prefilled; you can change them. The browser asks for location permission. Participating RoadMesh users within 2 km appear automatically, with no room code or scenario controls. Users who have not started sharing do not appear.
 
 For a built version served by the local WebSocket server:
 
@@ -34,7 +36,7 @@ Set an AWS profile or temporary credential environment variables, then run `./sc
 
 ## Location and maps
 
-Browser GPS requires a secure context: `localhost` or HTTPS. A phone opening the dev server over a LAN IP may not be able to share location until the app is served over HTTPS. Location is shared only while the session is open and sharing is active. The server stores the latest observation in memory, shows disconnected positions as stale briefly, and removes them after 15 seconds.
+Browser GPS requires a secure context: `localhost` or HTTPS. A phone opening the dev server over a LAN IP may not be able to share location until the app is served over HTTPS. Location is shared only while the session is open and sharing is active. A brief GPS gap is shown as an uncertain position; shared positions expire after 30 seconds without a fresh fix.
 
 The map uses Leaflet and OpenStreetMap tiles by default, with visible attribution. Set `VITE_MAP_TILE_URL` in `.env` to use a licensed tile provider for larger deployment. Follow the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) if using its public tile service.
 
@@ -50,3 +52,13 @@ The AWS deployment uses anonymous guest identities and is a prototype, not a ver
 - `cloud/handler.ts` — AWS API, proximity lookup, and SOS state
 - `infra/app.ts` — AWS resources and scoped IAM roles
 - `tests/` — math, validation, and live multi-client flow
+
+## How it works
+
+1. The browser obtains a GPS fix after permission is granted and sends one current observation at a time.
+2. Lambda validates ownership, sequence, age, coordinates, and sharing state, then stores the latest observation in DynamoDB.
+3. A nearby snapshot returns participating vehicles within 2 km, with freshness and accuracy information.
+4. When a route is selected, Amazon Location Service geocodes the places and returns road geometry. The browser filters the nearby snapshot to vehicles near that route; heading is considered when available.
+5. A stationary user can send an expiring assistance request. A nearby participant may accept or decline.
+
+The route filter estimates proximity to the selected road. It does **not** establish that another vehicle has the same destination or that the road ahead is clear.
